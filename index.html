@@ -71,12 +71,38 @@ function createDepthRenderer(){
   }catch(e){return null}
 }
 const depthRenderer=createDepthRenderer();
+let softwareLayer=null,softwareImage=null,softwareDepth=null;
+function softwareRender(faces,w,h){
+  try{
+    let scale=Math.min(1.25,1400/w,1000/h),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+    if(!softwareLayer)softwareLayer=document.createElement('canvas');let sc=softwareLayer.getContext('2d');
+    if(!softwareImage||softwareImage.width!==W||softwareImage.height!==H){softwareLayer.width=W;softwareLayer.height=H;softwareImage=sc.createImageData(W,H);softwareDepth=new Float32Array(W*H)}
+    let pixels=softwareImage.data,zbuf=softwareDepth;pixels.fill(0);zbuf.fill(-Infinity);let sx=W/w,sy=H/h;
+    function raster(f,alpha){let color=f.color.map(v=>Math.round(255*Math.min(1,Math.pow(v,1/2.2)*Math.min(1,f.light+.16))));let a=f.pts[0];
+      for(let j=1;j<f.pts.length-1;j++){let b=f.pts[j],c=f.pts[j+1],ax=a[0]*sx,ay=a[1]*sy,bx=b[0]*sx,by=b[1]*sy,cx=c[0]*sx,cy=c[1]*sy;
+        let den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);if(Math.abs(den)<1e-8)continue;
+        let minX=Math.max(0,Math.floor(Math.min(ax,bx,cx))),maxX=Math.min(W-1,Math.ceil(Math.max(ax,bx,cx))),minY=Math.max(0,Math.floor(Math.min(ay,by,cy))),maxY=Math.min(H-1,Math.ceil(Math.max(ay,by,cy)));
+        let ux=(by-cy)/den,uy=(cx-bx)/den,vx=(cy-ay)/den,vy=(ax-cx)/den;
+        for(let y=minY;y<=maxY;y++){let u=ux*(minX+.5-cx)+uy*(y+.5-cy),v=vx*(minX+.5-cx)+vy*(y+.5-cy),idx=y*W+minX;
+          for(let x=minX;x<=maxX;x++,idx++,u+=ux,v+=vx){let t=1-u-v;if(u<-.00001||v<-.00001||t<-.00001)continue;let z=u*a[2]+v*b[2]+t*c[2];if(z<zbuf[idx]-.00001)continue;let k=idx*4;
+            if(alpha===1){zbuf[idx]=z;pixels[k]=color[0];pixels[k+1]=color[1];pixels[k+2]=color[2];pixels[k+3]=255}
+            else{let old=pixels[k+3]/255,out=alpha+old*(1-alpha);for(let m=0;m<3;m++)pixels[k+m]=Math.round((color[m]*alpha+pixels[k+m]*old*(1-alpha))/out);pixels[k+3]=Math.round(out*255)}
+          }
+        }
+      }
+    }
+    for(let f of faces)if(!f.transparent)raster(f,1);
+    for(let f of faces.filter(f=>f.transparent).sort((a,b)=>a.depth-b.depth))raster(f,.13);
+    sc.putImageData(softwareImage,0,0);ctx.drawImage(softwareLayer,0,0,w,h);return true;
+  }catch(e){return false}
+}
 function faceShade(p,f){let a=p.vertices[f[0]],b=p.vertices[f[1]],c=p.vertices[f[2]],u=b.map((v,k)=>v-a[k]),v=c.map((n,k)=>n-a[k]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n)||1;return .57+.39*Math.abs((-.35*n[0]-.45*n[1]+.82*n[2])/l)}
 model.forEach(p=>{p.shades=p.faces.map(f=>faceShade(p,f))});
 function draw(){let r=canvas.getBoundingClientRect(),d=devicePixelRatio||1,w=r.width,h=r.height;if(!w||!h)return;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);faces=[];
 model.forEach((p,i)=>{let transparent=hiddenCover(p);let vs=p.vertices.map(v=>project(transform(p,v),w,h));p.faces.forEach((f,fi)=>{let pts=f.map(k=>vs[k]),depth=pts.reduce((a,b)=>a+b[2],0)/pts.length;faces.push({pts,depth,i,light:p.shades[fi],transparent,color:p.color})})});
 if(depthRenderer&&depthRenderer.render(faces,w,h,d)){outline(w,h,d);return}
 ctx.strokeStyle='#73859633';ctx.lineWidth=1;for(let i=-5;i<=5;i++){for(let axis=0;axis<2;axis++){let a=project(axis?[i,-5,0]:[-5,i,0],w,h),b=project(axis?[i,5,0]:[5,i,0],w,h);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}}
+if(softwareRender(faces,w,h)){outline(w,h,d);return}
 faces.sort((a,b)=>a.depth-b.depth);for(let f of faces){ctx.globalAlpha=f.transparent?.13:1;ctx.beginPath();f.pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();let base=f.color.map(c=>255*Math.pow(c,1/2.2));ctx.fillStyle=`rgb(${base.map(c=>Math.round(c*Math.min(1,f.light+.16))).join(',')})`;ctx.fill();ctx.strokeStyle='#11182088';ctx.lineWidth=.55;ctx.stroke()}ctx.globalAlpha=1;outline(w,h,d)}
 let mask=null,edge=null;
 function outline(w,h,d){if(selected<0)return;if(!mask){mask=document.createElement('canvas');edge=document.createElement('canvas')}let W=Math.round(w*d),H=Math.round(h*d);if(mask.width!==W||mask.height!==H){mask.width=edge.width=W;mask.height=edge.height=H}let m=mask.getContext('2d'),e=edge.getContext('2d');m.setTransform(d,0,0,d,0,0);m.clearRect(0,0,w,h);m.fillStyle='#fff';for(let f of faces){if(!isSelected(f.i))continue;m.beginPath();f.pts.forEach((p,k)=>k?m.lineTo(p[0],p[1]):m.moveTo(p[0],p[1]));m.closePath();m.fill()}e.setTransform(1,0,0,1,0,0);e.clearRect(0,0,W,H);e.globalCompositeOperation='source-over';let radius=2.5*d;for(let a=0;a<8;a++){let t=a*Math.PI/4;e.drawImage(mask,Math.cos(t)*radius,Math.sin(t)*radius)}e.globalCompositeOperation='source-in';e.fillStyle='#ffe126';e.fillRect(0,0,W,H);e.globalCompositeOperation='destination-out';e.drawImage(mask,0,0);e.globalCompositeOperation='source-over';ctx.drawImage(edge,0,0,w,h)}
