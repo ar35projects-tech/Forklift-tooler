@@ -69,6 +69,9 @@ if (variant !== 'efg216') {
   manualData.subassemblies=[];
   if (variant==='efg550') {
     // Broader chassis and rear body represent the heavy electric class.
+    for(let i=model.length-1;i>=0;i--)if(/^Roof slat /.test(model[i].name))model.splice(i,1);
+    boxPart('Roof canopy',[0,0,2.38],[1.50,1.34,.07],[.095,.12,.14]);
+    for(let x of [-.57,0,.57])boxPart('Roof canopy rib',[x,0,2.425],[.045,1.26,.035],[.16,.19,.21]);
     for (const p of model) {
       const n=p.name.toLowerCase();
       p.vertices=p.vertices.map(([x,y,z])=>[
@@ -96,6 +99,10 @@ if (variant !== 'efg216') {
     cylinderPart('Diesel cooling system',[.55,0,.94],.18,.07,0,steel);
     cylinderPart('Diesel exhaust system',[.32,.37,1.02],.10,.47,0,iron);
     cylinderPart('Diesel exhaust system',[.49,.37,1.28],.035,.51,2,dark);
+    cylinderPart('Diesel exhaust system',[.94,.48,1.63],.045,1.04,2,dark);
+    boxPart('Diesel exhaust system',[.96,.48,2.15],[.16,.10,.055],iron);
+    boxPart('Diesel cooling system',[1.105,0,.96],[.025,.72,.32],dark);
+    for(let i=0;i<6;i++)boxPart('Diesel cooling system',[1.123,0,.83+i*.05],[.022,.65,.014],steel);
     boxPart('Diesel fuel system',[.13,-.48,.69],[.53,.18,.27],iron);
     cylinderPart('Diesel fuel system',[.26,-.55,.86],.05,.06,2,bronze);
     cylinderPart('Hydrostatic transmission',[-.29,0,.66],.16,.28,0,steel);
